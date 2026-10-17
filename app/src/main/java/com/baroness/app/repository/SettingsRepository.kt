@@ -37,6 +37,11 @@ class SettingsRepository(context: Context) {
 
         // Notification Settings
         private const val KEY_IN_APP_BANNERS_ENABLED = "in_app_banners_enabled"
+        private const val KEY_MASTER_NOTIFICATIONS_ENABLED = "master_notifications_enabled"
+        private const val KEY_CHAT_NOTIFICATIONS_ENABLED = "chat_notifications_enabled"
+        private const val KEY_WISHLIST_NOTIFICATIONS_ENABLED = "wishlist_notifications_enabled"
+        private const val KEY_ALARMS_NOTIFICATIONS_ENABLED = "alarms_notifications_enabled"
+        private const val KEY_GENERAL_NOTIFICATIONS_ENABLED = "general_notifications_enabled"
 
         private const val DEFAULT_EMOJIS = "❤️,👍,👎,😂,‼️,❓,🤌"
 
@@ -138,4 +143,29 @@ class SettingsRepository(context: Context) {
     fun getInitialInAppBannersEnabled(): Boolean = runBlocking { storageManager.getBoolean(KEY_IN_APP_BANNERS_ENABLED) ?: true }
     fun getInAppBannersEnabledFlow(): Flow<Boolean> = storageManager.getBooleanFlow(KEY_IN_APP_BANNERS_ENABLED).map { it ?: true }
     suspend fun saveInAppBannersEnabled(enabled: Boolean) = storageManager.saveBoolean(KEY_IN_APP_BANNERS_ENABLED, enabled)
+
+    fun getMasterNotificationsEnabledFlow(): Flow<Boolean> =
+        storageManager.getBooleanFlow(KEY_MASTER_NOTIFICATIONS_ENABLED).map { it ?: true }
+    suspend fun saveMasterNotificationsEnabled(enabled: Boolean) =
+        storageManager.saveBoolean(KEY_MASTER_NOTIFICATIONS_ENABLED, enabled)
+
+    fun getChatNotificationsEnabledFlow(): Flow<Boolean> =
+        storageManager.getBooleanFlow(KEY_CHAT_NOTIFICATIONS_ENABLED).map { it ?: true }
+    suspend fun saveChatNotificationsEnabled(enabled: Boolean) =
+        storageManager.saveBoolean(KEY_CHAT_NOTIFICATIONS_ENABLED, enabled)
+
+    fun getWishlistNotificationsEnabledFlow(): Flow<Boolean> =
+        storageManager.getBooleanFlow(KEY_WISHLIST_NOTIFICATIONS_ENABLED).map { it ?: true }
+    suspend fun saveWishlistNotificationsEnabled(enabled: Boolean) =
+        storageManager.saveBoolean(KEY_WISHLIST_NOTIFICATIONS_ENABLED, enabled)
+
+    fun getAlarmsNotificationsEnabledFlow(): Flow<Boolean> =
+        storageManager.getBooleanFlow(KEY_ALARMS_NOTIFICATIONS_ENABLED).map { it ?: true }
+    suspend fun saveAlarmsNotificationsEnabled(enabled: Boolean) =
+        storageManager.saveBoolean(KEY_ALARMS_NOTIFICATIONS_ENABLED, enabled)
+
+    fun getGeneralNotificationsEnabledFlow(): Flow<Boolean> =
+        storageManager.getBooleanFlow(KEY_GENERAL_NOTIFICATIONS_ENABLED).map { it ?: true }
+    suspend fun saveGeneralNotificationsEnabled(enabled: Boolean) =
+        storageManager.saveBoolean(KEY_GENERAL_NOTIFICATIONS_ENABLED, enabled)
 }

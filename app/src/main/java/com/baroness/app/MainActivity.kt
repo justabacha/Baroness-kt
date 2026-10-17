@@ -105,12 +105,6 @@ class MainActivity : ComponentActivity() {
                 val currentNotification by notificationViewModel.currentNotification.collectAsStateWithLifecycle()
                 val navController = rememberNavController()
 
-                val context = androidx.compose.ui.platform.LocalContext.current
-                LaunchedEffect(Unit) {
-                    com.baroness.app.utils.NotificationCenter.setViewModel(notificationViewModel)
-                    WishlistRepository.getInstance(context).setNotificationViewModel(notificationViewModel)
-                }
-
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background

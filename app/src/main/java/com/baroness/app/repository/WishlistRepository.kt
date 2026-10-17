@@ -16,12 +16,13 @@ import com.baroness.app.data.local.database.ReactionEntity
 import com.baroness.app.data.local.database.RatingEntity
 import com.baroness.app.models.Wish
 import com.baroness.app.models.WishStats
+import com.baroness.app.utils.NotificationCategory
+import com.baroness.app.utils.NotificationDispatcher
 import com.baroness.app.utils.SyncManager
 import com.baroness.app.utils.parseIsoToLong
 import com.baroness.app.workers.SyncWorker
 import com.baroness.app.utils.StorageManager
 import com.baroness.app.data.models.NotificationData
-import com.baroness.app.viewmodels.NotificationViewModel
 import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.realtime.PostgresAction
 import io.github.jan.supabase.realtime.RealtimeChannel
@@ -75,6 +76,7 @@ data class ProfileDto(
 )
 
 class WishlistRepository private constructor(context: Context) {
+    private val appContext = context.applicationContext
     private val db = AppDatabase.getInstance(context)
     private val wishDao: WishDao = db.wishDao()
     private val syncQueueDao = db.syncQueueDao()
@@ -88,13 +90,6 @@ class WishlistRepository private constructor(context: Context) {
     private val supabase = SupabaseConfig.supabase
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val workManager = WorkManager.getInstance(context)
-
-    private var notificationViewModel: NotificationViewModel? = null
-
-    fun setNotificationViewModel(viewModel: NotificationViewModel) {
-        Log.d(TAG, "Setting NotificationViewModel for repository instance")
-        this.notificationViewModel = viewModel
-    }
 
     private var isSubscribed = false
     private var realtimeSubscriptionJob: Job? = null
@@ -545,15 +540,20 @@ class WishlistRepository private constructor(context: Context) {
                         val senderName = senderProfile?.displayName ?: "Someone"
                         val senderAvatar = senderProfile?.avatarUrl
 
-                        notificationViewModel?.showInAppNotification(
-                            NotificationData(
+                        scope.launch(Dispatchers.IO) {
+                            NotificationDispatcher.dispatch(
+                                context = appContext,
+                                data = NotificationData(
                                 title = "$senderName added a new wish",
                                 body = text,
                                 avatarUrl = senderAvatar,
                                 featureType = "wishlist",
-                                route = "Wishlist"
+                                route = "Wishlist",
+                                messageId = clientUuid
+                                ),
+                                category = NotificationCategory.WISHLIST
                             )
-                        )
+                        }
                     }
 
                     applyServerRow(

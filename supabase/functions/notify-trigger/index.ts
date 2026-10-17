@@ -99,7 +99,9 @@ serve(async (req) => {
 
     const accessToken = await auth.getAccessToken()
 
-    // 7. Send notification via FCM v1 API
+    const messageId = String(record.id ?? record.client_uuid ?? record.message_id ?? '')
+
+    // 7. Send a data-only message so the app can build MessagingStyle and action buttons.
     console.log(`Sending FCM notification (${channelId}) to token: ${profile.fcm_token.substring(0, 10)}...`)
     const response = await fetch(`${FCM_URL}${projectId}/messages:send`, {
       method: 'POST',
@@ -110,22 +112,16 @@ serve(async (req) => {
       body: JSON.stringify({
         message: {
           token: profile.fcm_token,
-          notification: {
+          data: {
             title: notificationTitle,
             body: messageText,
-          },
-          data: {
             route: route,
             feature_type: featureType,
             avatar_url: avatarUrl,
+            message_id: messageId,
           },
           android: {
             priority: 'high',
-            notification: {
-              channel_id: channelId,
-              icon: 'ic_notification',
-              color: '#6200EE',
-            },
           },
         },
       }),

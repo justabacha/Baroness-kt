@@ -21,17 +21,25 @@ class BaronessClockManager(private val context: Context) {
     private val scope = CoroutineScope(Dispatchers.IO)
 
     fun setTimer(minutes: Int, label: String = "Timer"): Boolean {
+        return scheduleRelativeClock(minutes, "TIMER", label)
+    }
+
+    fun setReminder(minutes: Int, label: String = "Reminder"): Boolean {
+        return scheduleRelativeClock(minutes, "REMINDER", label)
+    }
+
+    private fun scheduleRelativeClock(minutes: Int, type: String, label: String): Boolean {
         if (minutes < 1) return false
         val triggerTimeMs = System.currentTimeMillis() + (minutes * 60 * 1000L)
 
         scope.launch {
             val entity = ClockItemEntity(
-                type = "TIMER",
+                type = type,
                 triggerTimeMs = triggerTimeMs,
                 label = label
             )
             val id = clockDao.insertClockItem(entity)
-            scheduleSystemAlarm(id, triggerTimeMs, "TIMER", label)
+            scheduleSystemAlarm(id, triggerTimeMs, type, label)
         }
         return true
     }

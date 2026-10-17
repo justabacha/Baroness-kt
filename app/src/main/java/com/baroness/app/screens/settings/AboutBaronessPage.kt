@@ -82,7 +82,7 @@ import java.util.Calendar
 
 private const val TAG = "AboutBaronessPage"
 private const val LAST_CHECKED_KEY = "phestydrop_last_checked"
-private const val FONT_PREVIEW_ENABLED = true  //Temporary flag to enable font preview.
+private const val FONT_PREVIEW_ENABLED = false  //Temporary flag to enable font preview.
 private enum class CheckButtonState {
     Idle,
     Checking,

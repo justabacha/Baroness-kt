@@ -203,7 +203,7 @@ fun PrivacySettingsPage(
                                 fontSize = 12.sp
                             )
                             Text(
-                                text = "Server-Side verify-passkey (HS256 JWT)",
+                                text = "Server-Side verify-passkey (ES256 JWT)",
                                 color = Color.White,
                                 fontWeight = FontWeight.Medium,
                                 fontSize = 14.sp

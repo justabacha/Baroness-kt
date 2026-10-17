@@ -1,8 +1,7 @@
 package com.baroness.app.receiver
 
-import android.app.NotificationChannel
 import android.app.NotificationManager
-import android.app.PendingIntent
+import android.app.NotificationChannel
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -10,14 +9,13 @@ import android.media.AudioAttributes
 import android.media.RingtoneManager
 import android.os.Build
 import android.util.Log
-import androidx.core.app.NotificationCompat
-import com.baroness.app.MainActivity
-import com.baroness.app.R
 import com.baroness.app.clock.BaronessClockManager
 import com.baroness.app.clock.ClockSoundPlayer
 import com.baroness.app.data.local.database.AppDatabase
 import com.baroness.app.data.models.NotificationData
 import com.baroness.app.repository.SettingsRepository
+import com.baroness.app.utils.NotificationCategory
+import com.baroness.app.utils.NotificationDispatcher
 import com.baroness.app.voice.VoiceCenter
 import com.baroness.app.voice.VoiceConfig
 import com.baroness.app.voice.VoiceContext
@@ -73,93 +71,48 @@ class AlarmReceiver : BroadcastReceiver() {
             }
         }
 
-        triggerAlarmNotification(context, clockId, type, label)
+        triggerAlarmNotification(context, type, label)
     }
 
-    private fun triggerAlarmNotification(context: Context, clockId: Long, type: String, label: String) {
+    private fun triggerAlarmNotification(context: Context, type: String, label: String) {
         val settingsRepo = SettingsRepository(context)
         val voiceAnnounce = settingsRepo.getInitialClockVoiceAnnounce()
-        val soundOption = if (type == "TIMER") settingsRepo.getInitialTimerChimeOption() else settingsRepo.getInitialAlarmSoundOption()
         val vibrationPatternName = settingsRepo.getInitialAlarmVibrationPattern()
-
-        val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-
         val soundUri = RingtoneManager.getDefaultUri(
-            if (type == "TIMER") RingtoneManager.TYPE_NOTIFICATION else RingtoneManager.TYPE_ALARM
+            if (type == "ALARM") RingtoneManager.TYPE_ALARM else RingtoneManager.TYPE_NOTIFICATION
         ) ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val audioAttributes = AudioAttributes.Builder()
-                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                .setUsage(AudioAttributes.USAGE_ALARM)
-                .build()
+        val soundOption = if (type == "ALARM") {
+            settingsRepo.getInitialAlarmSoundOption()
+        } else {
+            settingsRepo.getInitialTimerChimeOption()
+        }
+        val title = when (type) {
+            "TIMER" -> "Timer Finished!"
+            "REMINDER" -> "Reminder!"
+            else -> "Alarm Ringing!"
+        }
+        val body = label.ifEmpty { if (type == "REMINDER") "Friday reminder" else "Friday alert" }
 
-            val channel = NotificationChannel(
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val alarmChannel = NotificationChannel(
                 CHANNEL_ID,
                 "Alarms & Timers",
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
                 description = "Friday Alarms and Timers"
-                setSound(soundUri, audioAttributes)
+                setSound(
+                    soundUri,
+                    AudioAttributes.Builder()
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                        .setUsage(AudioAttributes.USAGE_ALARM)
+                        .build()
+                )
                 enableVibration(true)
             }
-            notificationManager.createNotificationChannel(channel)
+            (context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager)
+                .createNotificationChannel(alarmChannel)
         }
-
-        val contentIntent = Intent(context, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
-        }
-        val contentPendingIntent = PendingIntent.getActivity(
-            context,
-            clockId.toInt(),
-            contentIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
-        val notificationId = if (clockId.toInt() == -1) (System.currentTimeMillis() % Int.MAX_VALUE).toInt() else clockId.toInt()
-
-        val dismissIntent = Intent(context, AlarmReceiver::class.java).apply {
-            action = ACTION_DISMISS
-            putExtra("notification_id", notificationId)
-        }
-        val dismissPendingIntent = PendingIntent.getBroadcast(
-            context,
-            notificationId + 100000,
-            dismissIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
-        val snoozeIntent = Intent(context, AlarmReceiver::class.java).apply {
-            action = ACTION_SNOOZE
-            putExtra("notification_id", notificationId)
-            putExtra(EXTRA_CLOCK_ID, clockId)
-            putExtra(EXTRA_CLOCK_TYPE, type)
-            putExtra(EXTRA_CLOCK_LABEL, label)
-        }
-        val snoozePendingIntent = PendingIntent.getBroadcast(
-            context,
-            notificationId + 200000,
-            snoozeIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
-        val title = if (type == "TIMER") "Timer Finished!" else "Alarm Ringing!"
-        val body = label.ifEmpty { "Friday alert" }
-
-        val builder = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.drawable.icon)
-            .setContentTitle(title)
-            .setContentText(body)
-            .setPriority(NotificationCompat.PRIORITY_MAX)
-            .setCategory(NotificationCompat.CATEGORY_ALARM)
-            .setAutoCancel(true)
-            .setSound(soundUri)
-            .setContentIntent(contentPendingIntent)
-            .addAction(0, "Dismiss", dismissPendingIntent)
-            .addAction(0, "Snooze 5m", snoozePendingIntent)
-
-        notificationManager.notify(notificationId, builder.build())
-        Log.i("AlarmReceiver", "Notification posted for $type (ID=$notificationId)")
 
         // Play Sound and Vibration using ClockSoundPlayer
         // For ALARMS: play for 60 seconds (1 minute continuous ring/loop)
@@ -169,24 +122,31 @@ class AlarmReceiver : BroadcastReceiver() {
         ClockSoundPlayer.playVibration(context, vibrationPatternName)
 
         // Voice Readout using Friday's AI Voice if enabled for Timer/Reminder - 2 second delay so voice doesn't rush after chime
-        if (type == "TIMER" && voiceAnnounce) {
+        if ((type == "TIMER" || type == "REMINDER") && voiceAnnounce) {
             CoroutineScope(Dispatchers.Main).launch {
                 kotlinx.coroutines.delay(2000)
                 speakVoiceAnnouncement(context, label)
             }
         }
 
-        // Trigger In-App notification overlay if app is in foreground
-        try {
-            com.baroness.app.utils.NotificationCenter.show(
-                NotificationData(
-                    title = title,
-                    body = body,
-                    featureType = "clock"
+        val pendingResult = goAsync()
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                NotificationDispatcher.dispatch(
+                    context = context,
+                    data = NotificationData(
+                        title = title,
+                        body = body,
+                        featureType = "clock"
+                    ),
+                    category = NotificationCategory.ALARMS,
+                    isAlarm = true
                 )
-            )
-        } catch (e: Exception) {
-            Log.e("AlarmReceiver", "Failed to show in-app banner: ${e.message}")
+            } catch (e: Exception) {
+                Log.e("AlarmReceiver", "Failed to dispatch alarm notification", e)
+            } finally {
+                pendingResult.finish()
+            }
         }
     }
 

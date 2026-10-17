@@ -7,7 +7,7 @@ import com.baroness.app.command.CommandHandler
 
 class ClockCommandHandler(context: Context) : CommandHandler {
 
-    private val supportedIntents = setOf("set_timer", "set_alarm")
+    private val supportedIntents = setOf("set_timer", "set_alarm", "set_reminder")
     private val clockManager = BaronessClockManager(context)
 
     override fun canHandle(intent: String): Boolean {
@@ -19,6 +19,7 @@ class ClockCommandHandler(context: Context) : CommandHandler {
         return when (intent) {
             "set_timer" -> setTimer(parameters)
             "set_alarm" -> setAlarm(parameters)
+            "set_reminder" -> setReminder(parameters)
             else -> false
         }
     }
@@ -41,6 +42,27 @@ class ClockCommandHandler(context: Context) : CommandHandler {
             success
         } catch (e: Exception) {
             Log.e("ClockCommandHandler", "Failed to set timer: ${e.message}", e)
+            false
+        }
+    }
+
+    private fun setReminder(parameters: Map<String, Any?>?): Boolean {
+        val minutes = (parameters?.get("minutes") as? Number)?.toInt()
+            ?: (parameters?.get("length") as? Number)?.toInt()
+            ?: (parameters?.get("minutes") as? String)?.toIntOrNull()
+            ?: (parameters?.get("length") as? String)?.toIntOrNull()
+            ?: run {
+                Log.e("ClockCommandHandler", "Missing or invalid 'minutes' parameter in: $parameters")
+                return false
+            }
+
+        val label = (parameters?.get("label") as? String) ?: "Reminder"
+        return try {
+            val success = clockManager.setReminder(minutes, label)
+            Log.i("ClockCommandHandler", "Set $minutes min reminder result: $success")
+            success
+        } catch (e: Exception) {
+            Log.e("ClockCommandHandler", "Failed to set reminder: ${e.message}", e)
             false
         }
     }

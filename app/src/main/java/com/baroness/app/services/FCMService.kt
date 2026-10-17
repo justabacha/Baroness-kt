@@ -3,7 +3,8 @@ package com.baroness.app.services
 import android.util.Log
 import com.baroness.app.data.models.NotificationData
 import com.baroness.app.modules.ProfileManager
-import com.baroness.app.utils.NotificationManager
+import com.baroness.app.utils.NotificationCategory
+import com.baroness.app.utils.NotificationDispatcher
 import com.baroness.app.utils.SessionManager
 import com.baroness.app.utils.StorageManager
 import com.google.firebase.messaging.FirebaseMessagingService
@@ -16,12 +17,6 @@ import kotlinx.coroutines.launch
 class FCMService : FirebaseMessagingService() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private lateinit var notificationManager: NotificationManager
-
-    override fun onCreate() {
-        super.onCreate()
-        notificationManager = NotificationManager(applicationContext)
-    }
 
     override fun onNewToken(token: String) {
         super.onNewToken(token)
@@ -55,14 +50,21 @@ class FCMService : FirebaseMessagingService() {
             body = data["body"] ?: message.notification?.body ?: "",
             avatarUrl = data["avatar_url"],
             featureType = data["feature_type"],
-            route = data["route"]
+            route = data["route"],
+            messageId = data["message_id"]
         )
 
-        // TODO: Logic to decide between System vs In-App notification
-        // For now, always show system notification if app is in background, 
-        // or trigger in-app if we can reach the ViewModel.
-        // Actually, the simplest way is to always show System notification 
-        // and let MainActivity/InAppNotification handle the foreground case separately via Realtime.
-        notificationManager.showSystemNotification(notificationData)
+        val category = when (data["feature_type"]?.lowercase()) {
+            "messages", "message", "chat", "friday" -> NotificationCategory.CHAT
+            "wishlist" -> NotificationCategory.WISHLIST
+            else -> NotificationCategory.GENERAL
+        }
+        scope.launch {
+            NotificationDispatcher.dispatch(
+                context = applicationContext,
+                data = notificationData,
+                category = category
+            )
+        }
     }
 }

@@ -5,6 +5,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.baroness.app.data.models.NotificationData
 import com.baroness.app.repository.SettingsRepository
+import com.baroness.app.utils.NotificationDispatcher
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -19,13 +20,14 @@ class NotificationViewModel(application: Application) : AndroidViewModel(applica
     private val queue = mutableListOf<NotificationData>()
     private var isDisplaying = false
 
-    fun showInAppNotification(data: NotificationData) {
+    init {
         viewModelScope.launch {
-            val enabled = repository.getInAppBannersEnabledFlow().first()
-            if (!enabled) return@launch
-
-            queue.add(data)
-            processQueue()
+            NotificationDispatcher.inAppBannerFlow.collect { data ->
+                if (repository.getInAppBannersEnabledFlow().first()) {
+                    queue.add(data)
+                    viewModelScope.launch { processQueue() }
+                }
+            }
         }
     }
 

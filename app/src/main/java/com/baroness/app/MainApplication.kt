@@ -7,6 +7,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ProcessLifecycleOwner
 import com.baroness.app.auth.SessionTokenCache
 import com.baroness.app.modules.ProfileManager
+import com.baroness.app.utils.AppLifecycleTracker
 import com.baroness.app.utils.NotificationManager
 import com.baroness.app.utils.StorageManager
 import com.google.firebase.messaging.FirebaseMessaging
@@ -36,6 +37,7 @@ class MainApplication : Application(), ImageLoaderFactory {
 
     override fun onCreate() {
         super.onCreate()
+        AppLifecycleTracker.init()
         
         // Initialize StorageManager Sync Mirror
         StorageManager.initSyncMirror(this)

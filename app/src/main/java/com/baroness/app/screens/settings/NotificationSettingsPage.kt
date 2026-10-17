@@ -19,6 +19,8 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -28,8 +30,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
+import com.baroness.app.repository.SettingsRepository
 import com.baroness.app.ui.theme.AppFonts
 import com.baroness.app.viewmodels.SettingsViewModel
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -39,6 +43,18 @@ fun NotificationSettingsPage(
 ) {
     val context = LocalContext.current
     val inAppBannersEnabled by settingsViewModel.inAppBannersEnabled.collectAsStateWithLifecycle()
+    val notificationSettings = remember(context) { SettingsRepository(context) }
+    val settingsScope = rememberCoroutineScope()
+    val masterNotificationsEnabled by notificationSettings.getMasterNotificationsEnabledFlow()
+        .collectAsStateWithLifecycle(initialValue = true)
+    val chatNotificationsEnabled by notificationSettings.getChatNotificationsEnabledFlow()
+        .collectAsStateWithLifecycle(initialValue = true)
+    val wishlistNotificationsEnabled by notificationSettings.getWishlistNotificationsEnabledFlow()
+        .collectAsStateWithLifecycle(initialValue = true)
+    val alarmsNotificationsEnabled by notificationSettings.getAlarmsNotificationsEnabledFlow()
+        .collectAsStateWithLifecycle(initialValue = true)
+    val generalNotificationsEnabled by notificationSettings.getGeneralNotificationsEnabledFlow()
+        .collectAsStateWithLifecycle(initialValue = true)
 
     val accentColor = MaterialTheme.colorScheme.primary
     val cardBorder = BorderStroke(1.dp, accentColor.copy(alpha = 0.5f))
@@ -80,7 +96,6 @@ fun NotificationSettingsPage(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
-            // Section 1: In-App Banner Notifications
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(20.dp),
@@ -96,13 +111,60 @@ fun NotificationSettingsPage(
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
                     Text(
-                        text = "IN-APP NOTIFICATIONS",
+                        text = "NOTIFICATIONS",
                         color = Color.White,
                         fontFamily = AppFonts.PlayfairDisplay,
                         fontWeight = FontWeight.Bold,
                         fontSize = 16.sp,
                         letterSpacing = 0.5.sp
                     )
+
+                    NotificationToggleRow(
+                        title = "Master Notifications",
+                        subtitle = "Enable or disable all alerts",
+                        checked = masterNotificationsEnabled,
+                        onCheckedChange = { isEnabled ->
+                            settingsScope.launch { notificationSettings.saveMasterNotificationsEnabled(isEnabled) }
+                        }
+                    )
+                    NotificationToggleRow(
+                        title = "Chat & Friday",
+                        subtitle = "Messages and Friday notifications",
+                        checked = chatNotificationsEnabled,
+                        enabled = masterNotificationsEnabled,
+                        onCheckedChange = { isEnabled ->
+                            settingsScope.launch { notificationSettings.saveChatNotificationsEnabled(isEnabled) }
+                        }
+                    )
+                    NotificationToggleRow(
+                        title = "Wishlist",
+                        subtitle = "New wishes from others",
+                        checked = wishlistNotificationsEnabled,
+                        enabled = masterNotificationsEnabled,
+                        onCheckedChange = { isEnabled ->
+                            settingsScope.launch { notificationSettings.saveWishlistNotificationsEnabled(isEnabled) }
+                        }
+                    )
+                    NotificationToggleRow(
+                        title = "Alarms & Reminders",
+                        subtitle = "Alarm and timer notifications",
+                        checked = alarmsNotificationsEnabled,
+                        enabled = masterNotificationsEnabled,
+                        onCheckedChange = { isEnabled ->
+                            settingsScope.launch { notificationSettings.saveAlarmsNotificationsEnabled(isEnabled) }
+                        }
+                    )
+                    NotificationToggleRow(
+                        title = "System & General",
+                        subtitle = "Other app notifications",
+                        checked = generalNotificationsEnabled,
+                        enabled = masterNotificationsEnabled,
+                        onCheckedChange = { isEnabled ->
+                            settingsScope.launch { notificationSettings.saveGeneralNotificationsEnabled(isEnabled) }
+                        }
+                    )
+
+                    HorizontalDivider(color = Color.White.copy(alpha = 0.1f))
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -138,6 +200,7 @@ fun NotificationSettingsPage(
                                 )
                             }
                         }
+
                         Spacer(modifier = Modifier.width(8.dp))
                         Switch(
                             checked = inAppBannersEnabled,
@@ -147,6 +210,8 @@ fun NotificationSettingsPage(
                             colors = SwitchDefaults.colors(
                                 checkedThumbColor = Color.Black,
                                 checkedTrackColor = accentColor,
+                                uncheckedThumbColor = Color.Gray,
+                                uncheckedTrackColor = Color.White.copy(alpha = 0.1f),
                                 uncheckedBorderColor = Color.White.copy(alpha = 0.3f)
                             )
                         )
@@ -252,5 +317,55 @@ fun NotificationSettingsPage(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun NotificationToggleRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    enabled: Boolean = true,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    val accentColor = MaterialTheme.colorScheme.primary
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                color = Color.White.copy(alpha = if (enabled) 1f else 0.45f),
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 15.sp
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = subtitle,
+                color = Color.White.copy(alpha = if (enabled) 0.65f else 0.3f),
+                fontSize = 12.sp,
+                lineHeight = 16.sp
+            )
+        }
+        Spacer(modifier = Modifier.width(8.dp))
+        Switch(
+            checked = checked,
+            enabled = enabled,
+            onCheckedChange = onCheckedChange,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = Color.Black,
+                checkedTrackColor = accentColor,
+                uncheckedThumbColor = Color.Gray,
+                uncheckedTrackColor = Color.White.copy(alpha = 0.1f),
+                uncheckedBorderColor = Color.White.copy(alpha = 0.3f),
+                disabledCheckedThumbColor = Color.Gray,
+                disabledCheckedTrackColor = Color.White.copy(alpha = 0.18f),
+                disabledUncheckedThumbColor = Color.DarkGray,
+                disabledUncheckedTrackColor = Color.White.copy(alpha = 0.08f),
+                disabledUncheckedBorderColor = Color.White.copy(alpha = 0.12f)
+            )
+        )
     }
 }

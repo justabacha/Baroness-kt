@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.Image
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.*
@@ -15,11 +16,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import com.baroness.app.R
 import com.baroness.app.data.models.NotificationData
 import com.baroness.app.ui.theme.Colors
 
@@ -37,7 +40,7 @@ fun InAppNotification(
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp)
+                .padding(horizontal = 12.dp, vertical = 8.dp)
                 .statusBarsPadding()
                 .clip(RoundedCornerShape(24.dp))
                 .clickable { onClick(data.route) },
@@ -47,7 +50,7 @@ fun InAppNotification(
         ) {
             Row(
                 modifier = Modifier
-                    .padding(12.dp),
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 // Avatar
@@ -57,10 +60,17 @@ fun InAppNotification(
                         .clip(CircleShape)
                         .background(Color.DarkGray)
                 ) {
-                    if (data.avatarUrl != null) {
+                    if (!data.avatarUrl.isNullOrBlank()) {
                         AsyncImage(
                             model = data.avatarUrl,
                             contentDescription = "Avatar",
+                            modifier = Modifier.fillMaxSize(),
+                            contentScale = ContentScale.Crop
+                        )
+                    } else {
+                        Image(
+                            painter = painterResource(R.drawable.icon),
+                            contentDescription = "App icon",
                             modifier = Modifier.fillMaxSize(),
                             contentScale = ContentScale.Crop
                         )
