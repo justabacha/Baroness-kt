@@ -70,21 +70,8 @@ object VibeManager {
         val todayMillis = System.currentTimeMillis()
         val daysSinceLaunch = kotlin.math.max(0, ((todayMillis - launchMillis) / (1000 * 60 * 60 * 24)).toInt())
 
-        val cycleNumber = daysSinceLaunch / pool.size
-        val dayInCycle = daysSinceLaunch % pool.size
-
-        // Fisher-Yates shuffle seeded by cycle number guarantees ALL quotes show exactly ONCE before repeating
-        val shuffledPool = pool.toMutableList()
-        var seed = 2026 + cycleNumber * 9301
-        for (i in shuffledPool.indices.reversed()) {
-            seed = (seed * 9301 + 49297) % 233280
-            val j = (seed / 233280.0 * (i + 1)).toInt()
-            val temp = shuffledPool[i]
-            shuffledPool[i] = shuffledPool[j]
-            shuffledPool[j] = temp
-        }
-
-        return shuffledPool[dayInCycle]
+        val targetIndex = daysSinceLaunch % pool.size
+        return pool[targetIndex]
     }
 
     suspend fun fetchWeather(lat: Double, lon: Double): WeatherData {

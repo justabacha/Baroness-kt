@@ -8,17 +8,23 @@ import android.os.Build
 import android.provider.Settings
 import android.util.Log
 import com.baroness.app.BuildConfig
-import com.baroness.app.config.SupabaseConfig
 import com.baroness.app.phestydrop.data.PhestyDropInfo
 import com.baroness.app.utils.StorageManager
-import io.github.jan.supabase.postgrest.from
-import io.github.jan.supabase.postgrest.query.Order
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import okhttp3.OkHttpClient
+import okhttp3.Request
 
 object PhestyDropManager {
 
     private const val TAG = "PhestyDropManager"
+    private const val RELEASE_MANIFEST_URL = "https://pub-f2be0b8ca1034680b78c597ec12c2ad1.r2.dev/releases/latest.json"
+    private const val DAY_IN_MILLIS = 24 * 60 * 60 * 1000L
+
+    private val client = OkHttpClient()
+    private val json = Json { ignoreUnknownKeys = true }
+
     @Volatile private var appContext: Context? = null
 
     fun initialize(context: Context) {
@@ -26,33 +32,54 @@ object PhestyDropManager {
     }
 
     /**
-     * Checks Supabase `phestydrop_releases` table for a newer build version code.
+     * Checks Cloudflare R2 `releases/latest.json` for a newer build version code.
+     * Respects user's auto-check setting and throttles background checks to once per 24 hours.
      * Returns `PhestyDropInfo` if remote versionCode > local BuildConfig.VERSION_CODE, otherwise null.
      */
-    suspend fun checkForDrop(): PhestyDropInfo? = withContext(Dispatchers.IO) {
+    suspend fun checkForDrop(forceCheck: Boolean = false): PhestyDropInfo? = withContext(Dispatchers.IO) {
+        val context = appContext ?: return@withContext null
+        val storage = StorageManager(context)
+
         try {
-            val currentVersionCode = BuildConfig.VERSION_CODE
-            Log.d(TAG, "Checking for drop. Local versionCode=$currentVersionCode")
-
-            val releases = SupabaseConfig.supabase.from("phestydrop_releases")
-                .select {
-                    order("version_code", order = Order.DESCENDING)
-                    limit(1)
-                }
-                .decodeList<PhestyDropInfo>()
-
-            val latestDrop = releases.firstOrNull()
-            appContext?.let { context ->
-                StorageManager(context).saveLong(
-                    "phestydrop_last_checked",
-                    System.currentTimeMillis()
-                )
+            val isAutoCheckEnabled = storage.getBoolean("phestydrop_auto_check") ?: true
+            if (!forceCheck && !isAutoCheckEnabled) {
+                Log.d(TAG, "PhestyDrop auto-check disabled by user setting. Skipping.")
+                return@withContext null
             }
-            if (latestDrop != null && latestDrop.versionCode > currentVersionCode) {
+
+            val lastChecked = storage.getLong("phestydrop_last_checked") ?: 0L
+            val now = System.currentTimeMillis()
+            if (!forceCheck && (now - lastChecked) < DAY_IN_MILLIS) {
+                Log.d(TAG, "PhestyDrop checked within last 24h. Skipping network call.")
+                return@withContext null
+            }
+
+            val currentVersionCode = BuildConfig.VERSION_CODE
+            Log.d(TAG, "Checking Cloudflare R2 for drop. Local versionCode=$currentVersionCode")
+
+            val request = Request.Builder()
+                .url("$RELEASE_MANIFEST_URL?t=$now")
+                .header("Cache-Control", "no-cache, no-store, must-revalidate")
+                .header("Pragma", "no-cache")
+                .build()
+
+            val response = client.newCall(request).execute()
+            if (!response.isSuccessful) {
+                Log.w(TAG, "PhestyDrop manifest fetch failed: ${response.code}")
+                return@withContext null
+            }
+
+            val body = response.body?.string() ?: return@withContext null
+            if (body.isBlank()) return@withContext null
+
+            val latestDrop = json.decodeFromString<PhestyDropInfo>(body)
+            storage.saveLong("phestydrop_last_checked", now)
+
+            if (latestDrop.versionCode > currentVersionCode) {
                 Log.d(TAG, "New PhestyDrop detected! Remote versionCode=${latestDrop.versionCode}")
                 return@withContext latestDrop
             } else {
-                Log.d(TAG, "App is up to date.")
+                Log.d(TAG, "App is up to date (remote=${latestDrop.versionCode}, local=$currentVersionCode).")
                 return@withContext null
             }
         } catch (e: Exception) {
