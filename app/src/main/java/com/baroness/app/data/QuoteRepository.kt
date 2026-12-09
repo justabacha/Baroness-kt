@@ -7,10 +7,12 @@ import android.util.Log
 import com.baroness.app.models.VibeQuote
 import com.baroness.app.utils.StorageManager
 import com.baroness.app.utils.VibeManager
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.encodeToString
@@ -125,6 +127,17 @@ class QuoteRepository(context: Context) {
                                 if (parsed.isNotEmpty()) {
                                     storage.saveString(catalogKey, bodyString)
                                     Log.d(TAG, "Successfully synced remote quotes catalog (${parsed.size} quotes) from $catalogUrl")
+
+                                    val newTodayWinner = VibeManager.getVibeOfTheDay(parsed)
+                                    val currentActive = _cachedQuoteSnapshot.value
+                                    if (currentActive == null ||
+                                        newTodayWinner.id != currentActive.id ||
+                                        newTodayWinner.part1 != currentActive.part1 ||
+                                        newTodayWinner.part2 != currentActive.part2 ||
+                                        newTodayWinner.photo1 != currentActive.photo1 ||
+                                        newTodayWinner.photo2 != currentActive.photo2) {
+                                        updateActiveQuoteContentIfChanged(newTodayWinner)
+                                    }
                                     break
                                 }
                             }
@@ -137,6 +150,33 @@ class QuoteRepository(context: Context) {
                 Log.w(TAG, "Could not sync remote quotes catalog: ${e.message}")
             }
         }
+    }
+
+    private suspend fun updateActiveQuoteContentIfChanged(updatedQuote: VibeQuote) {
+        val today = dateFormat.format(Date())
+        val fullPhoto1 = resolveFullUrl(updatedQuote.photo1)
+        val fullPhoto2 = resolveFullUrl(updatedQuote.photo2)
+
+        val uniqueId = today.hashCode().toString()
+        val name1 = getFilenameFromUrl(fullPhoto1, "quote_1_$uniqueId")
+        val name2 = getFilenameFromUrl(fullPhoto2, "quote_2_$uniqueId")
+
+        val image1 = downloadImage(fullPhoto1, name1)
+        val image2 = downloadImage(fullPhoto2, name2)
+
+        val finalImage1 = image1?.absolutePath ?: getExistingImage(name1) ?: fullPhoto1
+        val finalImage2 = image2?.absolutePath ?: getExistingImage(name2) ?: fullPhoto2
+
+        val newQuoteObj = updatedQuote.copy(photo1 = finalImage1, photo2 = finalImage2)
+
+        val f1 = File(finalImage1)
+        val f2 = File(finalImage2)
+        if (f1.exists()) _cachedImage1.value = decodeImageFile(f1)
+        if (f2.exists()) _cachedImage2.value = decodeImageFile(f2)
+
+        _cachedQuoteSnapshot.value = newQuoteObj
+        storage.saveString(quoteDataKey, json.encodeToString(newQuoteObj))
+        Log.d(TAG, "Updated active quote content in-place for ID: ${updatedQuote.id}")
     }
 
     private fun decodeImageFile(file: File, targetWidthPx: Int = 800, targetHeightPx: Int = 1000): Bitmap? {
@@ -191,6 +231,16 @@ class QuoteRepository(context: Context) {
                         if (_cachedImage1.value == null) _cachedImage1.value = decodeImageFile(file1)
                         if (_cachedImage2.value == null) _cachedImage2.value = decodeImageFile(file2)
                         _cachedQuoteSnapshot.value = cachedQuote
+
+                        // Asynchronously sync catalog in background to pull content edits
+                        CoroutineScope(Dispatchers.IO).launch {
+                            try {
+                                syncRemoteCatalog()
+                            } catch (e: Exception) {
+                                Log.w(TAG, "Background sync error: ${e.message}")
+                            }
+                        }
+
                         return cachedQuote
                     }
                 } catch (e: Exception) {
@@ -234,7 +284,6 @@ class QuoteRepository(context: Context) {
     }
 
     private suspend fun fetchFreshQuote(today: String): VibeQuote {
-        syncRemoteCatalog()
         val catalog = getCatalogPool()
         val vibe = VibeManager.getVibeOfTheDay(catalog)
 
@@ -284,6 +333,15 @@ class QuoteRepository(context: Context) {
         _cachedQuoteSnapshot.value = cachedQuote
 
         cleanOldQuotes(uniqueId)
+
+        // Asynchronously sync catalog for future days without altering today's locked quote
+        withContext(Dispatchers.IO) {
+            try {
+                syncRemoteCatalog()
+            } catch (e: Exception) {
+                Log.w(TAG, "Background catalog sync failed: ${e.message}")
+            }
+        }
 
         return cachedQuote
     }

@@ -62,11 +62,29 @@ object VibeManager {
             return SignatureLoops.quotes.first()
         }
 
-        val todayDateStr = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
-        val seed = (todayDateStr + "_baroness_vibe_salt").hashCode()
-        val index = kotlin.math.abs(seed) % pool.size
+        val launchCalendar = Calendar.getInstance().apply {
+            set(2026, Calendar.AUGUST, 9, 0, 0, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        val launchMillis = launchCalendar.timeInMillis
+        val todayMillis = System.currentTimeMillis()
+        val daysSinceLaunch = kotlin.math.max(0, ((todayMillis - launchMillis) / (1000 * 60 * 60 * 24)).toInt())
 
-        return pool[index]
+        val cycleNumber = daysSinceLaunch / pool.size
+        val dayInCycle = daysSinceLaunch % pool.size
+
+        // Fisher-Yates shuffle seeded by cycle number guarantees ALL quotes show exactly ONCE before repeating
+        val shuffledPool = pool.toMutableList()
+        var seed = 2026 + cycleNumber * 9301
+        for (i in shuffledPool.indices.reversed()) {
+            seed = (seed * 9301 + 49297) % 233280
+            val j = (seed / 233280.0 * (i + 1)).toInt()
+            val temp = shuffledPool[i]
+            shuffledPool[i] = shuffledPool[j]
+            shuffledPool[j] = temp
+        }
+
+        return shuffledPool[dayInCycle]
     }
 
     suspend fun fetchWeather(lat: Double, lon: Double): WeatherData {
