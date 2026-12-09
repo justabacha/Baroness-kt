@@ -54,24 +54,19 @@ object VibeManager {
         return formatter.format(Date())
     }
 
-    fun getVibeOfTheDay(): com.baroness.app.models.VibeQuote {
-        val launchDate = Calendar.getInstance().apply {
-            set(2026, 7, 9) // August 9, 2026 (0-indexed: 7 = August)
-        }.timeInMillis
-        val today = System.currentTimeMillis()
-        val daysSinceLaunch = ((today - launchDate) / (1000 * 60 * 60 * 24)).toInt()
+    fun getVibeOfTheDay(customList: List<com.baroness.app.models.VibeQuote>? = null): com.baroness.app.models.VibeQuote {
+        val pool = (customList?.takeIf { it.isNotEmpty() } ?: SignatureLoops.quotes)
+            .sortedBy { if (it.id.isNotBlank()) it.id else (it.part1 + it.part2) }
 
-        val shuffled = SignatureLoops.quotes.toMutableList()
-        var seed = 2026
-        for (i in shuffled.indices.reversed()) {
-            seed = (seed * 9301 + 49297) % 233280
-            val j = (seed / 233280.0 * (i + 1)).toInt()
-            val temp = shuffled[i]
-            shuffled[i] = shuffled[j]
-            shuffled[j] = temp
+        if (pool.isEmpty()) {
+            return SignatureLoops.quotes.first()
         }
-        val index = daysSinceLaunch % shuffled.size
-        return shuffled[index]
+
+        val todayDateStr = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+        val seed = (todayDateStr + "_baroness_vibe_salt").hashCode()
+        val index = kotlin.math.abs(seed) % pool.size
+
+        return pool[index]
     }
 
     suspend fun fetchWeather(lat: Double, lon: Double): WeatherData {

@@ -18,6 +18,7 @@ local.properties
 
 # Supabase & Environment Secrets
 .env
+.env.r2
 supabase/.temp/
 supabase/.env
 tests

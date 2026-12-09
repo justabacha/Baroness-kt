@@ -30,9 +30,13 @@ android {
         
         val groqApiKey = properties.getProperty("GROQ_API_KEY") ?: ""
         val groqApiKey1 = properties.getProperty("GROQ_API_KEY_1") ?: ""
+        val supabaseUrl = properties.getProperty("SUPABASE_URL") ?: ""
+        val supabaseAnonKey = properties.getProperty("SUPABASE_ANON_KEY") ?: ""
         
         buildConfigField("String", "GROQ_API_KEY", "\"$groqApiKey\"")
         buildConfigField("String", "GROQ_API_KEY_1", "\"$groqApiKey1\"")
+        buildConfigField("String", "SUPABASE_URL", "\"$supabaseUrl\"")
+        buildConfigField("String", "SUPABASE_ANON_KEY", "\"$supabaseAnonKey\"")
     }
 
     buildTypes {

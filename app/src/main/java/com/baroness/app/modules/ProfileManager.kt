@@ -12,8 +12,8 @@ import org.json.JSONObject
 
 object ProfileManager {
 
-    private const val SUPABASE_URL = SupabaseConfig.SUPABASE_URL
-    private const val SUPABASE_KEY = SupabaseConfig.SUPABASE_ANON_KEY
+    private val SUPABASE_URL = SupabaseConfig.SUPABASE_URL
+    private val SUPABASE_KEY = SupabaseConfig.SUPABASE_ANON_KEY
 
     private val client = SupabaseConfig.client
 

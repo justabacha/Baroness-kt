@@ -32,6 +32,7 @@ class QuoteRepository(context: Context) {
 
     private val cacheDateKey = "quote_cache_date"
     private val quoteDataKey = "quote_data"
+    private val catalogKey = "quote_catalog_json"
 
     companion object {
         private const val TAG = "QuoteRepository"
@@ -67,19 +68,16 @@ class QuoteRepository(context: Context) {
                 val cachedJson = StorageManager.getStringSync(quoteDataKey)
                 cachedJson?.let {
                     val cachedQuote = json.decodeFromString<VibeQuote>(it)
-                    val currentVibe = VibeManager.getVibeOfTheDay()
-                    if (cachedQuote.part1 == currentVibe.part1 && cachedQuote.part2 == currentVibe.part2) {
-                        val file1 = File(cachedQuote.photo1)
-                        val file2 = File(cachedQuote.photo2)
-                        val b1 = decodeImageFile(file1)
-                        val b2 = decodeImageFile(file2)
-                        if (b1 != null && b2 != null) {
-                            _cachedImage1.value = b1
-                            _cachedImage2.value = b2
-                            _cachedQuoteSnapshot.value = cachedQuote
-                            Log.d(TAG, "Pre-decoded quote images: photo1=${b1.width}x${b1.height}, photo2=${b2.width}x${b2.height}")
-                            return
-                        }
+                    val file1 = File(cachedQuote.photo1)
+                    val file2 = File(cachedQuote.photo2)
+                    val b1 = decodeImageFile(file1)
+                    val b2 = decodeImageFile(file2)
+                    if (b1 != null && b2 != null) {
+                        _cachedImage1.value = b1
+                        _cachedImage2.value = b2
+                        _cachedQuoteSnapshot.value = cachedQuote
+                        Log.d(TAG, "Pre-decoded quote images: photo1=${b1.width}x${b1.height}, photo2=${b2.width}x${b2.height}")
+                        return
                     }
                 }
             }
@@ -91,6 +89,53 @@ class QuoteRepository(context: Context) {
             _cachedImage2.value = null
             _cachedQuoteSnapshot.value = null
             Log.e(TAG, "warmLocalCache error: ${e.message}", e)
+        }
+    }
+
+    private fun getCatalogPool(): List<VibeQuote> {
+        return try {
+            val catalogJson = StorageManager.getStringSync(catalogKey)
+            if (!catalogJson.isNullOrBlank()) {
+                json.decodeFromString<List<VibeQuote>>(catalogJson)
+            } else {
+                SignatureLoops.quotes
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Error parsing catalog JSON: ${e.message}")
+            SignatureLoops.quotes
+        }
+    }
+
+    private suspend fun syncRemoteCatalog() {
+        withContext(Dispatchers.IO) {
+            try {
+                val candidateUrls = listOf(
+                    "https://pub-f2be0b8ca1034680b78c597ec12c2ad1.r2.dev/quotes/quotes.json",
+                    "https://pub-f2be0b8ca1034680b78c597ec12c2ad1.r2.dev/quotes.json"
+                )
+                for (catalogUrl in candidateUrls) {
+                    try {
+                        val request = Request.Builder().url(catalogUrl).build()
+                        val response = client.newCall(request).execute()
+
+                        if (response.isSuccessful) {
+                            val bodyString = response.body?.string()
+                            if (!bodyString.isNullOrBlank()) {
+                                val parsed = json.decodeFromString<List<VibeQuote>>(bodyString)
+                                if (parsed.isNotEmpty()) {
+                                    storage.saveString(catalogKey, bodyString)
+                                    Log.d(TAG, "Successfully synced remote quotes catalog (${parsed.size} quotes) from $catalogUrl")
+                                    break
+                                }
+                            }
+                        }
+                    } catch (e: Exception) {
+                        Log.w(TAG, "Failed catalog attempt for $catalogUrl: ${e.message}")
+                    }
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "Could not sync remote quotes catalog: ${e.message}")
+            }
         }
     }
 
@@ -139,22 +184,14 @@ class QuoteRepository(context: Context) {
             cachedJson?.let {
                 try {
                     val cachedQuote = json.decodeFromString<VibeQuote>(it)
-                    val currentVibe = VibeManager.getVibeOfTheDay()
+                    val file1 = File(cachedQuote.photo1)
+                    val file2 = File(cachedQuote.photo2)
 
-                    // Check if the vibe content itself has changed (Issue #3)
-                    if (cachedQuote.part1 == currentVibe.part1 && cachedQuote.part2 == currentVibe.part2) {
-                        println("QuoteRepository cache matches current vibe content")
-                        val file1 = File(cachedQuote.photo1)
-                        val file2 = File(cachedQuote.photo2)
-
-                        if (file1.exists() && file2.exists()) {
-                            if (_cachedImage1.value == null) _cachedImage1.value = decodeImageFile(file1)
-                            if (_cachedImage2.value == null) _cachedImage2.value = decodeImageFile(file2)
-                            _cachedQuoteSnapshot.value = cachedQuote
-                            return cachedQuote
-                        }
-                    } else {
-                        println("QuoteRepository cache content mismatch, forcing refresh")
+                    if (file1.exists() && file2.exists()) {
+                        if (_cachedImage1.value == null) _cachedImage1.value = decodeImageFile(file1)
+                        if (_cachedImage2.value == null) _cachedImage2.value = decodeImageFile(file2)
+                        _cachedQuoteSnapshot.value = cachedQuote
+                        return cachedQuote
                     }
                 } catch (e: Exception) {
                     println("QuoteRepository cache parse error: ${e.message}")
@@ -182,23 +219,37 @@ class QuoteRepository(context: Context) {
                     }
                     quote
                 } catch (_: Exception) {
-                    VibeManager.getVibeOfTheDay()
+                    VibeManager.getVibeOfTheDay(getCatalogPool())
                 }
-            } ?: VibeManager.getVibeOfTheDay()
+            } ?: VibeManager.getVibeOfTheDay(getCatalogPool())
         }
     }
 
+    private fun resolveFullUrl(path: String): String {
+        if (path.isBlank() || path.startsWith("http://") || path.startsWith("https://") || path.startsWith("/")) {
+            return path
+        }
+        val baseUrl = "https://pub-f2be0b8ca1034680b78c597ec12c2ad1.r2.dev/quotes"
+        return "$baseUrl/${path.removePrefix("/")}"
+    }
+
     private suspend fun fetchFreshQuote(today: String): VibeQuote {
-        val vibe = VibeManager.getVibeOfTheDay()
-        println("QuoteRepository vibe photo1: ${vibe.photo1}")
-        println("QuoteRepository vibe photo2: ${vibe.photo2}")
+        syncRemoteCatalog()
+        val catalog = getCatalogPool()
+        val vibe = VibeManager.getVibeOfTheDay(catalog)
+
+        val fullPhoto1 = resolveFullUrl(vibe.photo1)
+        val fullPhoto2 = resolveFullUrl(vibe.photo2)
+
+        println("QuoteRepository vibe fullPhoto1: $fullPhoto1")
+        println("QuoteRepository vibe fullPhoto2: $fullPhoto2")
 
         val uniqueId = today.hashCode().toString()
-        val name1 = getFilenameFromUrl(vibe.photo1, "quote_1_$uniqueId")
-        val name2 = getFilenameFromUrl(vibe.photo2, "quote_2_$uniqueId")
+        val name1 = getFilenameFromUrl(fullPhoto1, "quote_1_$uniqueId")
+        val name2 = getFilenameFromUrl(fullPhoto2, "quote_2_$uniqueId")
 
-        val image1 = downloadImage(vibe.photo1, name1)
-        val image2 = downloadImage(vibe.photo2, name2)
+        val image1 = downloadImage(fullPhoto1, name1)
+        val image2 = downloadImage(fullPhoto2, name2)
 
         println("QuoteRepository downloaded image1: ${image1?.absolutePath}")
         println("QuoteRepository downloaded image2: ${image2?.absolutePath}")
@@ -206,13 +257,13 @@ class QuoteRepository(context: Context) {
         val finalImage1 = when {
             image1 != null -> image1.absolutePath
             getExistingImage(name1) != null -> getExistingImage(name1)!!
-            else -> vibe.photo1
+            else -> fullPhoto1
         }
 
         val finalImage2 = when {
             image2 != null -> image2.absolutePath
             getExistingImage(name2) != null -> getExistingImage(name2)!!
-            else -> vibe.photo2
+            else -> fullPhoto2
         }
 
         println("QuoteRepository finalImage1: $finalImage1")
@@ -251,34 +302,52 @@ class QuoteRepository(context: Context) {
     }
     private suspend fun downloadImage(url: String, fileName: String): File? {
         if (url.isBlank()) return null
+        val candidates = buildCandidateUrls(url)
 
         return withContext(Dispatchers.IO) {
-            try {
-                println("QuoteRepository downloading: $url")
-                val request = Request.Builder().url(url).build()
-                val response = client.newCall(request).execute()
+            for (candidateUrl in candidates) {
+                try {
+                    println("QuoteRepository downloading: $candidateUrl")
+                    val request = Request.Builder().url(candidateUrl).build()
+                    val response = client.newCall(request).execute()
 
-                if (!response.isSuccessful) {
-                    println("QuoteRepository download failed: ${response.code}")
-                    return@withContext null
+                    if (response.isSuccessful) {
+                        val body = response.body ?: continue
+                        val bytes = body.bytes()
+                        if (bytes.isNotEmpty()) {
+                            val file = File(imagesDir, fileName)
+                            FileOutputStream(file).use { it.write(bytes) }
+                            println("QuoteRepository saved: ${file.absolutePath} (${bytes.size} bytes)")
+                            return@withContext file
+                        }
+                    } else {
+                        println("QuoteRepository download failed for $candidateUrl: ${response.code}")
+                    }
+                } catch (e: Exception) {
+                    println("QuoteRepository download error for $candidateUrl: ${e.message}")
                 }
+            }
+            null
+        }
+    }
 
-                val body = response.body ?: return@withContext null
-                val bytes = body.bytes()
-                if (bytes.isEmpty()) {
-                    println("QuoteRepository download empty body")
-                    return@withContext null
-                }
-
-                val file = File(imagesDir, fileName)
-                FileOutputStream(file).use { it.write(bytes) }
-                println("QuoteRepository saved: ${file.absolutePath} (${bytes.size} bytes)")
-                file
-            } catch (e: Exception) {
-                println("QuoteRepository download error: ${e.message}")
-                null
+    private fun buildCandidateUrls(originalUrl: String): List<String> {
+        val list = mutableListOf<String>()
+        list.add(originalUrl)
+        if (originalUrl.contains("/bucket/")) {
+            list.add(originalUrl.replace("/bucket/", "/"))
+        }
+        val expanded = mutableListOf<String>()
+        for (u in list) {
+            expanded.add(u)
+            val dot = u.lastIndexOf('.')
+            if (dot != -1) {
+                val ext = u.substring(dot + 1)
+                val altExt = if (ext.all { it.isUpperCase() }) ext.lowercase() else ext.uppercase()
+                expanded.add(u.substring(0, dot + 1) + altExt)
             }
         }
+        return expanded.distinct()
     }
 
     private fun getExistingImage(fileName: String): String? {

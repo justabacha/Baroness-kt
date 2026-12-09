@@ -1,5 +1,6 @@
 package com.baroness.app.config
 
+import com.baroness.app.BuildConfig
 import com.baroness.app.auth.AuthTokenInterceptor
 import com.baroness.app.auth.SessionTokenCache
 import io.github.jan.supabase.SupabaseClient
@@ -11,8 +12,8 @@ import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
 
 object SupabaseConfig {
-    const val SUPABASE_URL = "https://wckluymkbqxdmipzaiff.supabase.co"
-    const val SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Indja2x1eW1rYnF4ZG1pcHphaWZmIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzc4MjM3NjAsImV4cCI6MjA5MzM5OTc2MH0.y3murBfcZtgluuPd_uFBut4Ky3Wl8WAHVCp-kA1u9sU"
+    val SUPABASE_URL: String = BuildConfig.SUPABASE_URL
+    val SUPABASE_ANON_KEY: String = BuildConfig.SUPABASE_ANON_KEY
 
     val supabase: SupabaseClient by lazy {
         createSupabaseClient(SUPABASE_URL, SUPABASE_ANON_KEY) {
